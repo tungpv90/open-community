@@ -72,11 +72,17 @@ function refreshSession() {
   })
     .then(async (response) => {
       const body = await response.json().catch(() => ({}));
-      if (!response.ok || !body.access_token) return false;
+      if (getRefreshSession()?.token !== refresh.token) return false;
+      if (response.status === 401) return false;
+      if (!response.ok || !body.access_token) {
+        throw new ApiError('Could not refresh the session', 503);
+      }
       storeAuthSession(body, refresh.persistent);
       return true;
     })
-    .catch(() => false)
+    .catch(() => {
+      throw new ApiError('Could not refresh the session', 503);
+    })
     .finally(() => {
       refreshInFlight = null;
     });

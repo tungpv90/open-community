@@ -1,4 +1,5 @@
 import { json } from '../http/responses.js';
+import { SupabaseError } from '../services/supabase.js';
 import {
   getOAuthProviders,
   getPublicSiteUrl,
@@ -78,11 +79,18 @@ async function handleAuthRoute(request, url, supabase, environment) {
   if (url.pathname === '/api/auth/refresh' && request.method === 'POST') {
     const input = await request.json().catch(() => ({}));
     if (!input.refresh_token) return json({ error: 'Refresh token is required' }, 422);
-    const { body } = await supabase.request('/auth/v1/token?grant_type=refresh_token', {
-      method: 'POST',
-      body: JSON.stringify({ refresh_token: input.refresh_token }),
-    });
-    return json(body);
+    try {
+      const { body } = await supabase.request('/auth/v1/token?grant_type=refresh_token', {
+        method: 'POST',
+        body: JSON.stringify({ refresh_token: input.refresh_token }),
+      });
+      return json(body);
+    } catch (error) {
+      if (error instanceof SupabaseError && [400, 401, 403].includes(error.status)) {
+        return json({ error: 'Authentication required' }, 401);
+      }
+      return json({ error: 'Could not refresh the session' }, 503);
+    }
   }
 
   if (url.pathname === '/api/auth/recover' && request.method === 'POST') {
@@ -132,9 +140,10 @@ async function handleAuthRoute(request, url, supabase, environment) {
     if (!supabaseProvider) return json({ error: 'This sign-in provider is invalid' }, 422);
     const authorizeUrl = new URL('/auth/v1/authorize', environment.SUPABASE_URL);
     authorizeUrl.searchParams.set('provider', supabaseProvider);
+    const callbackMode = url.searchParams.get('remember') === '0' ? 'session' : '1';
     authorizeUrl.searchParams.set(
       'redirect_to',
-      `${getPublicSiteUrl(request, environment)}/?auth_callback=1`,
+      `${getPublicSiteUrl(request, environment)}/?auth_callback=${callbackMode}`,
     );
     return json({ url: authorizeUrl.toString() });
   }

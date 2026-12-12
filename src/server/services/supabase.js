@@ -1,3 +1,10 @@
+class SupabaseError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
 function isSupabaseConfigured(environment) {
   return Boolean(environment.SUPABASE_URL && environment.SUPABASE_ANON_KEY);
 }
@@ -14,12 +21,13 @@ function createSupabaseClient(environment) {
     const body = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      throw new Error(
+      throw new SupabaseError(
         body.msg ||
           body.message ||
           body.error_description ||
           body.error ||
           'Supabase request failed',
+        response.status,
       );
     }
 
@@ -32,7 +40,14 @@ function createSupabaseClient(environment) {
       throw new Error('Authentication required');
     }
 
-    const { body: user } = await request('/auth/v1/user', { method: 'GET' }, token);
+    const { body: user } = await request('/auth/v1/user', { method: 'GET' }, token).catch(
+      (error) => {
+        if (error instanceof SupabaseError && [401, 403].includes(error.status)) {
+          throw new Error('Authentication required');
+        }
+        throw error;
+      },
+    );
     return { token, user };
   }
 
@@ -58,4 +73,4 @@ function createSupabaseClient(environment) {
   return { cacheKey, getAdmin, getUser, request };
 }
 
-export { createSupabaseClient, isSupabaseConfigured };
+export { createSupabaseClient, isSupabaseConfigured, SupabaseError };

@@ -104,7 +104,9 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   async function oauth(provider: string) {
     setError('');
     try {
-      const result = await api<{ url: string }>(`/api/auth/oauth/${encodeURIComponent(provider)}`);
+      const result = await api<{ url: string }>(
+        `/api/auth/oauth/${encodeURIComponent(provider)}?remember=${remember ? '1' : '0'}`,
+      );
       window.location.assign(result.url);
     } catch (oauthError) {
       setError(errorMessage(oauthError, 'Could not open this provider'));

@@ -74,7 +74,10 @@ function consumeAuthCallback() {
   }
 
   if (accessToken) {
-    storeAuthSession({ access_token: accessToken, refresh_token: hash.get('refresh_token') || '' });
+    storeAuthSession(
+      { access_token: accessToken, refresh_token: hash.get('refresh_token') || '' },
+      url.searchParams.get('auth_callback') !== 'session',
+    );
   }
 
   url.searchParams.delete('auth_callback');

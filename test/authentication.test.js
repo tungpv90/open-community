@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { errorResponse } from '../src/server/http/responses.js';
+import { createSupabaseClient } from '../src/server/services/supabase.js';
 import { handleAuthRoute } from '../src/server/routes/auth.js';
 
 test('OAuth endpoint returns a same-site Supabase authorization URL', async () => {
@@ -230,5 +232,23 @@ test('Signup forwards the captcha token for Supabase to verify', async () => {
   assert.equal(response.status, 200);
   assert.deepEqual(JSON.parse(signupCall[1].body).gotrue_meta_security, {
     captcha_token: 'turnstile-token',
+  });
+});
+
+test('expired Supabase access tokens trigger the client refresh response', async (context) => {
+  context.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ msg: 'invalid JWT: token is expired' }, { status: 403 }),
+  );
+  const supabase = createSupabaseClient({
+    SUPABASE_URL: 'https://project.supabase.co',
+    SUPABASE_ANON_KEY: 'test-key',
+  });
+  const request = new Request('https://community.example/api/me', {
+    headers: { authorization: 'Bearer expired-token' },
+  });
+
+  await assert.rejects(supabase.getUser(request), (error) => {
+    assert.equal(errorResponse(error).status, 401);
+    return true;
   });
 });
