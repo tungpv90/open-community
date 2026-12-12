@@ -72,7 +72,7 @@ Registration works without email confirmation, so signups are protected in three
 - **Honeypot:** the signup form has a hidden `website` field; requests that fill it get a fake success and create nothing.
 - **New-account limits:** accounts younger than 24 hours may start 3 discussions and write 10 posts per hour, enforced by a database trigger (`supabase/migrations/20261122010000_new_account_limits.sql`).
 
-Never expose a Supabase service-role key in this project. For a new Supabase project, run `supabase-schema.sql` once; existing databases apply the incremental files in `supabase/migrations/`. Both create the default administrator `admin@apaxsoft.com` with the initial password `admin@12345`; the administration console requires a new password before it opens, so sign in and change it right after the first deploy.
+Keep the Supabase service-role key in server-side secrets. For a new Supabase project, run `supabase-schema.sql` once; existing databases apply the incremental files in `supabase/migrations/`. Both create the default administrator `admin@apaxsoft.com` with the initial password `admin@12345`; the administration console requires a new password before it opens, so sign in and change it right after the first deploy.
 
 ## Development
 
@@ -143,5 +143,7 @@ Add these to the repository's `production` environment (Settings → Environment
 | Variable | `PUBLIC_SITE_URL`                            | Optional, default `https://community.apaxsoft.com`                                                                                                                                     |
 | Variable | `FORUM_PORT`, `DEPLOY_PATH`                  | Optional, default `9081` and `/opt/open-community`                                                                                                                                     |
 | Variable | `AUTH_OAUTH_PROVIDERS`, `TURNSTILE_SITE_KEY` | Optional, same meaning as in `.env`                                                                                                                                                    |
+
+To enable email for discussion replies, set `SMTP_HOST` and optionally `SMTP_PORT` (default `587`) as production variables. Add `SUPABASE_SERVICE_ROLE_KEY` as a production secret, plus `SMTP_USER` and `SMTP_PASSWORD` when your SMTP relay requires authentication. In **Admin ? Email**, select **SMTP** and enter a sender address authorized by your relay.
 
 New database changes go in a new `supabase/migrations/<timestamp>_<name>.sql` file; also fold them into `supabase-schema.sql` so fresh databases match.

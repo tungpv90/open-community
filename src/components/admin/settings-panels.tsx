@@ -400,28 +400,18 @@ function EmailForm({ settings }: { settings: CommunitySettings }) {
   const { busy, message, save } = useSettingsSave();
   const [mailDriver, setMailDriver] = useState(String(settings.mailDriver || 'smtp'));
   const [mailFrom, setMailFrom] = useState(String(settings.mailFrom || ''));
-  const [mailHost, setMailHost] = useState(String(settings.mailHost || ''));
-  const [mailPort, setMailPort] = useState(String(settings.mailPort || 587));
 
   return (
     <SettingsForm
       busy={busy}
       message={message}
-      onSubmit={() => {
-        const port = Number(mailPort);
-        save(
-          { mailDriver, mailFrom: mailFrom.trim(), mailHost: mailHost.trim(), mailPort: port },
-          Number.isInteger(port) && port > 0 && port < 65536
-            ? ''
-            : 'Port must be between 1 and 65535.',
-        );
-      }}
+      onSubmit={() => save({ mailDriver, mailFrom: mailFrom.trim() })}
     >
       <section>
         <h2>Delivery</h2>
         <p>
-          Stored for the server integration. Account emails (confirmation, password reset) are sent
-          by Supabase Auth and configured in the Supabase dashboard.
+          SMTP sends reply notifications when delivery is configured on the server. Manage account
+          emails in the Supabase Auth dashboard.
         </p>
         <label>
           <span>Mail driver</span>
@@ -441,26 +431,6 @@ function EmailForm({ settings }: { settings: CommunitySettings }) {
             placeholder="community@example.com"
           />
         </label>
-        <div className="menu-item-fields">
-          <label>
-            <span>SMTP host</span>
-            <input
-              value={mailHost}
-              onChange={(e) => setMailHost(e.target.value)}
-              placeholder="smtp.example.com"
-            />
-          </label>
-          <label>
-            <span>Port</span>
-            <input
-              type="number"
-              min={1}
-              max={65535}
-              value={mailPort}
-              onChange={(e) => setMailPort(e.target.value)}
-            />
-          </label>
-        </div>
       </section>
     </SettingsForm>
   );

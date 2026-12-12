@@ -1,4 +1,5 @@
 import { errorResponse, json } from '../http/responses.js';
+import { sendReplyEmails } from '../services/reply-email.js';
 import { clearCache } from '../services/cache.js';
 import { createSupabaseClient, isSupabaseConfigured } from '../services/supabase.js';
 import { handleAdminRoute } from './admin.js';
@@ -16,7 +17,7 @@ function changesPublicData(request, url) {
   );
 }
 
-async function handleApiRequest(request, environment, url) {
+async function handleApiRequest(request, environment, url, schedule = (task) => task()) {
   const systemResponse = await handleSystemRoute(request, environment, url);
   if (systemResponse) {
     return systemResponse;
@@ -34,7 +35,10 @@ async function handleApiRequest(request, environment, url) {
       (await handleAdminRoute(request, url, supabase)) ||
       (await handleNotificationRoute(request, url, supabase)) ||
       (await handleCategoryRoute(request, url, supabase)) ||
-      (await handleDiscussionRoute(request, url, supabase));
+      (await handleDiscussionRoute(request, url, supabase, (post) => {
+        if (!environment.SMTP_HOST || !environment.SUPABASE_SERVICE_ROLE_KEY) return;
+        schedule(() => sendReplyEmails(environment, post));
+      }));
 
     return response || json({ error: 'API route not found' }, 404);
   } catch (error) {

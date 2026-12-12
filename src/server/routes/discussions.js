@@ -167,7 +167,7 @@ async function createDiscussion(request, supabase) {
   return json({ discussion: body[0] }, 201);
 }
 
-async function createReply(request, discussionId, supabase) {
+async function createReply(request, discussionId, supabase, onReply) {
   const { user, token } = await supabase.getUser(request);
   const input = await request.json().catch(() => ({}));
   const content = String(input.content || '').trim();
@@ -195,6 +195,7 @@ async function createReply(request, discussionId, supabase) {
     token,
   );
 
+  onReply?.(body[0]);
   return json({ post: body[0] }, 201);
 }
 
@@ -258,7 +259,7 @@ async function incrementView(discussionId, supabase) {
   return json({ ok: true });
 }
 
-async function handleDiscussionRoute(request, url, supabase) {
+async function handleDiscussionRoute(request, url, supabase, onReply) {
   if (url.pathname === '/api/discussions' && request.method === 'GET') {
     return listDiscussions(request, supabase);
   }
@@ -268,7 +269,7 @@ async function handleDiscussionRoute(request, url, supabase) {
 
   const replyMatch = url.pathname.match(/^\/api\/discussions\/([^/]+)\/posts$/);
   if (replyMatch && request.method === 'POST') {
-    return createReply(request, replyMatch[1], supabase);
+    return createReply(request, replyMatch[1], supabase, onReply);
   }
 
   const followMatch = url.pathname.match(/^\/api\/discussions\/([^/]+)\/follow$/);

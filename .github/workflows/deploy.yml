@@ -236,27 +236,44 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           AUTH_OAUTH_PROVIDERS: ${{ vars.AUTH_OAUTH_PROVIDERS || 'google,facebook,linkedin' }}
           TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SMTP_HOST: ${{ vars.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT || '587' }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
         run: |
           git archive --format=tar.gz -o release.tar.gz HEAD
-          {
-            echo "SUPABASE_URL=$SUPABASE_URL"
-            echo "SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"
-            echo "PUBLIC_SITE_URL=$PUBLIC_SITE_URL"
-            echo "AUTH_OAUTH_PROVIDERS=$AUTH_OAUTH_PROVIDERS"
-            echo "TURNSTILE_SITE_KEY=$TURNSTILE_SITE_KEY"
-            echo "FORUM_BIND=127.0.0.1"
-            echo "FORUM_PORT=$FORUM_PORT"
-            echo "FORUM_IMAGE=flarum-community:latest"
-          } > release.env
+          if [ -z "$SMTP_HOST" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::notice::Reply email delivery needs SMTP_HOST and SUPABASE_SERVICE_ROLE_KEY."
+            unset SUPABASE_SERVICE_ROLE_KEY SMTP_USER SMTP_PASSWORD
+          fi
+          umask 077
+          python3 - <<'PYTHON' > release.env
+          import os
+
+          keys = (
+              'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'PUBLIC_SITE_URL', 'AUTH_OAUTH_PROVIDERS',
+              'TURNSTILE_SITE_KEY', 'FORUM_PORT', 'SUPABASE_SERVICE_ROLE_KEY', 'SMTP_HOST',
+              'SMTP_PORT', 'SMTP_USER', 'SMTP_PASSWORD',
+          )
+          for key in keys:
+              value = os.environ.get(key, '')
+              value = (value.replace('\\', '\\\\').replace('"', '\\"').replace('$', '$$')
+                       .replace('\n', '\\n').replace('\r', '\\r').replace('\t', '\\t'))
+              print(f'{key}="{value}"')
+          print('FORUM_BIND=127.0.0.1')
+          print('FORUM_IMAGE=flarum-community:latest')
+          PYTHON
 
       - name: Upload and restart on the server
         env:
           SSHPASS: ${{ secrets.DEPLOY_PASSWORD }}
         run: |
-          $SSH_WRAPPER scp -C release.tar.gz release.env deploy:/tmp/
-          $SSH_WRAPPER scp image.tar.gz deploy:/tmp/open-community-image.tar.gz
+          release_dir=$($SSH_WRAPPER ssh deploy 'mktemp -d /tmp/open-community-release.XXXXXXXX')
+          trap '$SSH_WRAPPER ssh deploy "rm -rf -- $release_dir"' EXIT
+          $SSH_WRAPPER scp -C release.tar.gz release.env image.tar.gz "deploy:$release_dir/"
           $SSH_WRAPPER ssh deploy \
-            DEPLOY_PATH="$DEPLOY_PATH" FORUM_PORT="$FORUM_PORT" sh -s <<'REMOTE'
+            DEPLOY_PATH="$DEPLOY_PATH" FORUM_PORT="$FORUM_PORT" RELEASE_DIR="$release_dir" sh -s <<'REMOTE'
           set -eu
           case "$DEPLOY_PATH" in
             /*/*) ;;
@@ -276,13 +293,11 @@ jobs:
           $SUDO chown "$(id -u):$(id -g)" "$DEPLOY_PATH"
           # Replace the source tree so files deleted in the repository disappear on the server.
           find "$DEPLOY_PATH" -mindepth 1 -maxdepth 1 ! -name .env -exec rm -rf {} +
-          tar -xzf /tmp/release.tar.gz -C "$DEPLOY_PATH"
-          install -m 600 /tmp/release.env "$DEPLOY_PATH/.env"
-          rm -f /tmp/release.tar.gz /tmp/release.env
+          tar -xzf "$RELEASE_DIR/release.tar.gz" -C "$DEPLOY_PATH"
+          install -m 600 "$RELEASE_DIR/release.env" "$DEPLOY_PATH/.env"
 
           echo "Loading the image built by the workflow"
-          gunzip -c /tmp/open-community-image.tar.gz | $DOCKER load
-          rm -f /tmp/open-community-image.tar.gz
+          gunzip -c "$RELEASE_DIR/image.tar.gz" | $DOCKER load
 
           cd "$DEPLOY_PATH"
           $DOCKER compose up -d --no-build --force-recreate --remove-orphans
